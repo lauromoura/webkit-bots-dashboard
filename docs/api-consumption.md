@@ -11,8 +11,10 @@ and is therefore excluded here; it will be measured separately.
 
 Endpoint sizes were measured on **2026-07-08** and re-checked on **2026-07-10**
 (the `builders` payload moved 5,351 → 5,421 B gzip; raw unchanged — no material
-drift). Because a request without an `Origin` header is answered normally, real
-payload sizes are directly measurable with `curl`.
+drift). The EWS builds requests of `gardening.html` changed shape and were
+re-measured on **2026-11-26**; builder counts were re-checked the same day.
+Because a request without an `Origin` header is answered normally, real payload
+sizes are directly measurable with `curl`.
 
 ---
 
@@ -24,8 +26,8 @@ payload sizes are directly measurable with `curl`.
 - Low-priority builder groups are **collapsed by default and only fetched when
   expanded**, which keeps the default page load small.
 - All API responses are **gzip-compressed**; the figures below are over-the-wire.
-- The two dashboards cost roughly **21–26 requests / 12–13 KB per refresh**, i.e.
-  about **0.15 MB per hour per open tab**, and only while the tab is visible.
+- The two dashboards cost roughly **25–28 requests / 12–14 KB per refresh**, i.e.
+  about **0.14–0.17 MB per hour per open tab**, and only while the tab is visible.
 
 ---
 
@@ -44,7 +46,7 @@ payload sizes are directly measurable with `curl`.
 Each dashboard renders only the builders being actively watched. Low-priority groups
 ("Other", "JSCOnly", "Retired") sit in collapsed `<details>` sections whose builder
 tables — and therefore their API calls — are built **only on first expand**. On
-`gardening.html` that defers 55 of 68 post-commit builders; on `index.html`, 45.
+`gardening.html` that defers 61 of 75 post-commit builders; on `index.html`, 53.
 
 **Per-builder caching** (`lib/api.js`, `getLastBuilds`)
 
@@ -52,7 +54,11 @@ Each builder row issues a 2-build probe to check current state; results are cach
 `localStorage` and the cache **survives the reload**. Steady state is therefore **1
 request per builder per refresh**; a builder that produced a new build since the last
 reload costs a second, larger fetch. EWS builder tables have no cache and always issue
-one full fetch per builder.
+**two requests per queue**: its in-progress builds (`complete__eq=false`, up to 50,
+4 fields) and its last 15 finished builds (`complete__eq=true`, 6 fields). They are
+separate because EWS queues run many builds in parallel, so "current" and "last
+finished" can't be told apart by position in a single list; the 15-build window also
+lets the page count builds EWS skipped (closed PR, outdated hash) as a churn signal.
 
 **Step verdicts** (`lib/steps.js`)
 
@@ -74,7 +80,9 @@ curl -s --compressed -o /dev/null -w '%{size_download}' -H 'Accept-Encoding: gzi
 curl -s            -o /dev/null -w '%{size_download}'                              "<url>"
 ```
 
-All responses returned `Content-Encoding: gzip`.
+All responses returned `Content-Encoding: gzip`. (The 2026-11-26 EWS measurement made
+one `--compressed` request per URL, taking the gzip size from the transfer and the raw
+size from the decompressed body.)
 
 ---
 
@@ -93,7 +101,8 @@ All responses returned `Content-Encoding: gzip`.
 | `builders?field=...` | ews | 1,915 B | 23,054 B |
 | `buildrequests?complete__eq=false` | ews | 6,439 B | 195,861 B |
 | `workers` | ews | 5,962 B | 219,572 B |
-| `builders/{id}/builds?order=-number&limit=7` (no cache) | ews | **398 B / builder** | 2,689 B |
+| `builders/{id}/builds?complete__eq=false&limit=50&field=…` (running) | ews | **129–161 B / queue** (avg ~148) | 205–1,100 B |
+| `builders/{id}/builds?complete__eq=true&limit=15&field=…` (last finished) | ews | **250–657 B / queue** (avg ~421) | 2,948–3,938 B |
 
 ---
 
@@ -105,15 +114,17 @@ Active). Real traffic sits between, close to Warm.
 
 | Page | Host(s) | Builders fetched | Requests (warm → active) | Bytes (warm → active) |
 |------|---------|-----------------:|-------------------------:|----------------------:|
-| `index.html` (Bot Watcher, landing) | build | 23 + 2 time-limit | 26 → 51 | ~11.8 KB → ~21.0 KB |
-| `gardening.html` | build + ews | 13 + 6 EWS | 21 → 34 | ~13.1 KB → ~17.8 KB |
+| `index.html` (Bot Watcher, landing) | build | 22 + 2 time-limit | 25 → 49 | ~11.6 KB → ~20.3 KB |
+| `gardening.html` | build + ews | 14 + 6 EWS | 28 → 42 | ~14.3 KB → ~19.4 KB |
 | `queue.html` | build | — | 3 | ~16.5 KB |
 | `ews-queue.html` | ews | — | 3 | ~14.3 KB |
 | `builder.html` (detail) | build *or* ews | — | ~4 | ~14 KB |
 | `worker.html` (detail) | build *or* ews | — | ~3 | ~2 KB |
 
 Worked example — `gardening.html`, warm:
-`builders`(5.4) + EWS `builders`(1.9) + 13 × probe(3.3) + 6 × EWS(2.4) ≈ **13.1 KB / 21 requests**.
+`builders`(5.4) + EWS `builders`(1.9) + 14 × probe(3.6) + 6 × EWS running(0.9) + 6 × EWS
+finished(2.5) ≈ **14.3 KB / 28 requests**. The EWS part (12 requests, ~3.4 KB) doesn't
+shrink when warm, since it has no cache.
 
 **Step verdicts on top of the above.** Only red builds in the step-aware sections cost
 a request, and only once per new build thanks to the per-`buildid` cache. In practice
@@ -125,9 +136,9 @@ refreshes add ~0 until those builders produce new builds.
 
 | Group | Page | Builders fetched on expand |
 |---|---|---:|
-| Other post-commit bots | `gardening.html` | 24 |
-| Retired builders | `gardening.html` | 31 |
-| Other / JSCOnly / Retired | `index.html` | 12 / 2 / 31 |
+| Other post-commit bots | `gardening.html` | 23 |
+| Retired builders | `gardening.html` | 38 |
+| Other / JSCOnly / Retired | `index.html` | 15 / 0 / 38 |
 
 ---
 
@@ -137,8 +148,8 @@ At 12 refreshes/hour, and **only while the tab is visible**:
 
 | Page | Warm | Active (upper bound) |
 |---|---|---|
-| `index.html` | ~0.14 MB/hr, ~310 req/hr | ~0.25 MB/hr, ~610 req/hr |
-| `gardening.html` | ~0.16 MB/hr, ~250 req/hr | ~0.21 MB/hr, ~410 req/hr |
+| `index.html` | ~0.14 MB/hr, ~300 req/hr | ~0.24 MB/hr, ~590 req/hr |
+| `gardening.html` | ~0.17 MB/hr, ~340 req/hr | ~0.23 MB/hr, ~500 req/hr |
 
 ---
 
@@ -155,7 +166,8 @@ At 12 refreshes/hour, and **only while the tab is visible**:
 - **Linear in builder count.** Consumption scales with the number of *rendered* builders.
   The unit costs above allow recomputation for the exact counts seen in server logs.
 - **Pages that do not auto-refresh** hit the API only on load or explicit user action:
-  `job-duration.html` (one `builds?limit=100`, ~2.7 KB, per builder selected),
+  `job-duration.html` (one `builds?limit=N&offset=…` per builder selected, job-count
+  change or page; ~2.7 KB at the default 100 builds),
   `results-stats.html` (0 direct requests to `*.webkit.org` — it uses a local file and a
   separate proxy in front of `results.webkit.org`), `pass-ratio.html` and
   `daily-trend.html` (same-origin static `./digest/**` JSON only), and `legacy/*`.

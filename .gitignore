@@ -1,4 +1,5 @@
 digest/data/
+digest/data-ews/
 __pycache__/
 /fixtures/
 tests/fixtures.new/
