@@ -43,13 +43,14 @@ In this order:
 - [ ] Add search/filter capability on the main dashboard (`index.html` / Bot Watcher)
 - [ ] Pagination or "load more" for builder detail (currently hard-capped at 100 builds)
 - [ ] Live-update relative timestamps between page refreshes (a small `setInterval`)
-- [ ] **Builder detail: step overview of the last 5 builds** — a table above the job list on `builder.html`, one row per build, one column per test step, each cell colored by that step's result. Design agreed (from a mockup):
+- [x] **Builder detail: step overview of the last 5 builds** — a table above the job list on `builder.html`, one row per build, one column per test step, each cell colored by that step's result. Design agreed (from a mockup):
   - Columns: the test steps found in the 5 builds (`stepKind()` / `TEST_STEPS` in `lib/steps.js`), in the order the bot runs them, with short labels (Layout, API, WebDriver, MVT, JSC, test262, webkitpy, webkitperl, Bindings, Builtins, Dashboard; raw step name otherwise). A leading Compile column only when the job compiles (`compile-webkit`). Noise steps are hidden. Shown only when the builds contain at least one test step.
   - Cells: usual result colors with a short result text ("3 failures", "4 failed"); Buildbot's full status text, including flakes and new passes, in the tooltip; link to the step in Buildbot. Compile warnings count as passed, marked "(w)". A skipped step is grey; a step that didn't run (build stopped earlier) shows "—".
   - Rows: the latest 5 builds regardless of the job list's page, including a running build in the top row (slow bots run for hours): finished steps colored, the current step yellow with its elapsed time, steps not reached yet dashed "pending".
   - Narrow screens: the table scrolls sideways; the Build column stays pinned on phones, Build, Started and Duration from tablet width (600px) up.
   - Cost: one `steps` request per build (no bulk endpoint); finished builds' steps are cached by `getBuildSteps()`, so a refresh only fetches new or running builds. Update `docs/api-consumption.md`.
-  - Gaps: `MVT-tests` isn't in `TEST_STEPS` yet (add it here and in wk-garden's `bots.py`). Later: EWS retry steps (with patch / retry / without patch) as sub-cells, after looking at real EWS step data.
+  - Shown for bots tagged Tests, BuildAndTest or Perf (post-commit); a running step over 1.5x its usual duration is flagged.
+  - Later: EWS retry steps (with patch / retry / without patch) as sub-cells, after looking at real EWS step data. wk-garden's `bots.py` still needs `MVT-tests`, `benchmark-test` and `perf-test` in its TEST_STEPS.
 
 ## Standalone page integration
 

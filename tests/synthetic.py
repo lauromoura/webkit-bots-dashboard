@@ -51,6 +51,32 @@ def builds_response(*builds):
     return {"builds": list(builds), "meta": {"total": len(builds)}}
 
 
+def step(name, number, *, now, results=SUCCESS, state_string=None, started_ago=600,
+         duration=60, running=False):
+    """One build step as the Buildbot steps API returns it (the fields
+    getBuildSteps() asks for). A running step has no results and no
+    complete_at, like the real API."""
+    started_at = now - started_ago
+    if state_string is None:
+        state_string = f"{name} running" if running else name
+    return {
+        "number": number, "name": name,
+        "results": None if running else results,
+        "state_string": state_string,
+        "started_at": started_at,
+        "complete_at": None if running else started_at + duration,
+    }
+
+
+def steps_response(*steps):
+    return {"steps": list(steps), "meta": {"total": len(steps)}}
+
+
+def builder_response(builder_id, name, tags):
+    return {"builders": [{"builderid": builder_id, "name": name, "tags": list(tags),
+                          "masterids": [1], "description": None}], "meta": {"total": 1}}
+
+
 def fulfill_json(route, data, status=200):
     """Answer an intercepted Playwright route with a JSON body."""
     route.fulfill(status=status, content_type="application/json", body=json.dumps(data))

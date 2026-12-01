@@ -7,6 +7,9 @@ SMOKE_PAGES = [
     "ews-queue.html",
     "builder.html?builder=6",
     "builder.html?ews-builder=1",
+    "builder.html?builder=14",      # Debug Tests: step overview with Compile
+    "builder.html?builder=40",      # Release Tests: step overview, tests only
+    "builder.html?builder=2016",    # RPi4 v254 Perf-Tests: benchmark step
     "builder.html?builder=6&count=25&page=2",
     "builder.html?ews-builder=1&count=50&page=3",
     "worker.html?worker=1",

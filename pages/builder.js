@@ -1,10 +1,11 @@
 import { startAutoRefresh } from "../lib/auto-refresh.js";
-import { fetchAPI, ewsAPI, getAllPendingRequests, getAllWorkers } from "../lib/api.js";
+import { fetchAPI, ewsAPI, getAllPendingRequests, getAllWorkers, getBuildSteps } from "../lib/api.js";
 import { siteBase } from "../lib/config.js";
 import { buildbotBuilderURL, buildbotBuildRequestURL, workerPageURL } from "../lib/urls.js";
 import { formatRelativeDateFromNow } from "../lib/format.js";
 import { renderPageHeader } from "../components/page-header.js";
 import { renderBuildHistoryTable } from "../components/build-history-table.js";
+import { renderStepOverview, showsStepOverview, OVERVIEW_BUILDS } from "../components/step-overview-table.js";
 import { readPagingParams, renderCountSelector, renderPagination } from "../components/build-history-pagination.js";
 import { classifyWorker } from "../components/queue-row.js";
 import { el } from "../components/_dom.js";
@@ -309,6 +310,19 @@ async function init() {
     }
 
     const builds = buildsData?.builds || [];
+
+    // Step overview of the latest builds, for test / perf bots (post-commit
+    // only for now: EWS step names differ). Filled in asynchronously so a slow
+    // steps request never holds up the rest of the page.
+    if (!isEWS && showsStepOverview(builderData?.builders?.[0]?.tags)) {
+        const overview = el("section", { className: "step-overview-section" }, [
+            el("h3", null, [`Last ${OVERVIEW_BUILDS} builds`]),
+            el("p", { className: "step-overview-loading" }, ["Loading steps\u2026"]),
+        ]);
+        app.appendChild(overview);
+        loadStepOverview(overview, id, offset === 0 ? builds : null);
+    }
+
     // build.webkit.org's meta.total just echoes the page size, not the builder's
     // total build count. Buildbot numbers builds sequentially per builder from 1
     // with no gaps, and builds here are newest-first (order=-number), so the
@@ -358,6 +372,33 @@ async function init() {
     app.appendChild(el("footer", null, [
         el("a", { href: breadcrumbBack.href }, [breadcrumbBack.label]),
     ]));
+}
+
+/**
+ * Fill the step overview section: the latest OVERVIEW_BUILDS builds (reusing
+ * the build-history page when it starts at the newest build) and their steps.
+ * Steps of finished builds come from getBuildSteps()'s cache.
+ */
+async function loadStepOverview(section, builderId, firstPage) {
+    const heading = section.firstChild;
+    try {
+        const latest = firstPage
+            ? firstPage.slice(0, OVERVIEW_BUILDS)
+            : (await fetchAPI(`builders/${builderId}/builds?order=-number&limit=${OVERVIEW_BUILDS}`))?.builds;
+        if (!latest?.length) {
+            section.replaceChildren(heading, el("p", { className: "step-overview-empty" }, ["No builds yet."]));
+            return;
+        }
+        const stepLists = await Promise.all(latest.map(build =>
+            getBuildSteps(build.buildid, { complete: !!build.complete }).catch(err => {
+                console.error(`Failed to load steps of build ${build.buildid}:`, err);
+                return undefined;
+            })));
+        section.replaceChildren(heading, renderStepOverview(builderId, latest, stepLists));
+    } catch (err) {
+        console.error("Failed to load the step overview:", err);
+        section.replaceChildren(heading, el("p", { className: "step-overview-empty" }, ["Failed to load the step overview."]));
+    }
 }
 
 function computeP90Duration(builds) {

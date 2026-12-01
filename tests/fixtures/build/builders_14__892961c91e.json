@@ -1,0 +1,1 @@
+{"content_type":"application/json; charset=utf-8","json":{"builders":[{"builderid":14,"description":null,"description_format":null,"description_html":null,"masterids":[67,133],"name":"WPE-Linux-64-bit-Debug-Tests","projectid":null,"tags":["Debug","Linux","64","Tests","bit","WPE"]}],"meta":{}},"path":"/api/v2/builders/14","recorded_at":"2026-12-01T15:20:02Z","status":200}

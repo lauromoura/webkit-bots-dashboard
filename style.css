@@ -757,3 +757,101 @@ a.worker-entry:hover {
     .build-history td:nth-of-type(6):before { content: "Status"; }
     .build-history--no-worker td:nth-of-type(5):before { content: "Status"; }
 }
+
+/* --- Step overview (builder.html): latest builds x test steps ------------- */
+
+.step-overview-scroll {
+    overflow-x: auto;
+    max-width: 100%;
+}
+
+table.step-overview {
+    width: auto;
+    table-layout: auto;
+}
+
+.step-overview thead th {
+    width: auto;
+    padding: 4px 6px;
+    white-space: nowrap;
+}
+
+.step-overview th,
+.step-overview td {
+    padding: 2px;
+    text-align: center;
+    white-space: nowrap;
+}
+
+.step-overview td.info {
+    text-align: right;
+    padding: 2px 6px;
+    color: #555;
+}
+
+.step-overview .step-build,
+.step-overview .step-cell {
+    display: block;
+    padding: 3px 5px;
+    color: black;
+    text-decoration: none;
+}
+
+.step-overview .step-cell {
+    min-width: 56px;
+    border-radius: 5px;
+}
+
+.step-overview .step-cell small {
+    font-size: 10px;
+    margin-left: 3px;
+    opacity: 0.8;
+}
+
+.step-cell.r-success,
+.step-cell.r-warnings { background-color: lightgreen; }
+.step-cell.r-failure { background-color: pink; }
+.step-cell.r-running { background-color: yellow; border-radius: 10px; }
+.step-cell.r-long { box-shadow: inset 0 0 0 2px #d9480f; font-weight: bold; }
+.step-cell.r-skipped { background-color: #e4e6e8; color: #555; }
+.step-cell.r-pending { border: 1px dashed #b3b8bd; color: #666; }
+.step-cell.r-notrun { color: #888; }
+
+.step-overview .step-overview-error {
+    color: #a00;
+    text-align: left;
+    padding-left: 8px;
+}
+
+.step-overview-empty,
+.step-overview-loading {
+    color: #666;
+}
+
+/* Pinned while the step columns scroll: only Build on phones; Build, Started
+   and Duration from tablet width (600px) up. Cells take their row's
+   background so scrolled content doesn't show through. */
+.step-overview .pin {
+    position: sticky;
+    z-index: 1;
+    background: inherit;
+}
+
+.step-overview thead .pin {
+    background-color: lightgrey;
+    z-index: 2;
+}
+
+.step-overview .pin-1 { left: 0; width: 64px; min-width: 64px; max-width: 64px; }
+.step-overview .pin-2 { left: 64px; width: 84px; min-width: 84px; }
+.step-overview .pin-3 { left: 148px; width: 70px; min-width: 70px; }
+.step-overview .pin-2,
+.step-overview .pin-3 { position: static; }
+.step-overview .pin-1 { box-shadow: inset -2px 0 0 gray; }
+
+@media (min-width: 600px) {
+    .step-overview .pin-2,
+    .step-overview .pin-3 { position: sticky; }
+    .step-overview .pin-1 { box-shadow: none; }
+    .step-overview .pin-3 { box-shadow: inset -2px 0 0 gray; }
+}

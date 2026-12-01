@@ -132,6 +132,10 @@ make test     # offline, ~1 min; see tests/README.md (needs requirements-dev.txt
 - **`meta.total` on build.webkit.org echoes the page size**, not the real
   total. Build numbers are sequential per builder, so newest number + offset
   gives the total (not for worker-filtered EWS queries, which have gaps).
+- **A running build only lists the steps it has started**, the current one with
+  `results: null`; later steps appear as they begin (the step overview shows
+  them as "pending"). Several builds of one builder can run at once (e.g. the
+  RPi4 Perf-Tests bots, one per board).
 - **Async loads race.** If a page can start a new load before the previous one
   finishes, make sure only the latest one renders (see `job-duration.html`).
 - **Production and staging share localStorage** (same `people.igalia.com`

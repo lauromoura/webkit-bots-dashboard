@@ -24,6 +24,11 @@ make test ARGS="-k job_duration -x"               # pytest arguments
   aren't recorded).
 - `test_job_duration.py`: every control, paging, URL/file loads, and that late
   responses never overwrite a newer view.
+- `test_step_overview.py`: the builder page's step overview (columns, cells,
+  running and long-running steps, paging, cache, pinned columns), with
+  synthetic builds and steps.
+- `test_steps.py`, `test_build_history.py`: step classification and cache, and
+  the build-history table's column widths.
 
 ## Fixtures and the API snapshot
 

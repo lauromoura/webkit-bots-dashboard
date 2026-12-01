@@ -12,7 +12,9 @@ and is therefore excluded here; it will be measured separately.
 Endpoint sizes were measured on **2026-07-08** and re-checked on **2026-07-10**
 (the `builders` payload moved 5,351 → 5,421 B gzip; raw unchanged — no material
 drift). The EWS builds requests of `gardening.html` changed shape and were
-re-measured on **2026-11-26**; builder counts were re-checked the same day.
+re-measured on **2026-11-26**; builder counts were re-checked the same day. The
+steps request (now with step timings) and the builder page's step overview were
+measured on **2026-12-01**.
 Because a request without an `Origin` header is answered normally, real payload
 sizes are directly measurable with `curl`.
 
@@ -66,7 +68,18 @@ Build-bot sections distinguish a broken build from test failures by inspecting a
 build's steps. This is **conditional**: a green build implies every step passed, so no
 steps request is made. A red build costs one extra request, and the result is cached
 per `buildid` (steps of a completed build are immutable), so it is paid **once per new
-build**, not once per refresh.
+build**, not once per refresh. The cache keeps the 200 most recent builds per browser.
+
+**Step overview** (`builder.html`, `components/step-overview-table.js`)
+
+The builder page of a test or perf bot (Buildbot tags `Tests`, `BuildAndTest` or `Perf`;
+post-commit only) shows the latest 5 builds with each test step's result. It needs each
+build's steps: **5 requests on a first visit**. Finished builds' steps go into the same
+per-`buildid` cache, so later refreshes only fetch **running** builds (their steps keep
+changing): typically 1 request per refresh, 0 when nothing is running. The 5 builds
+themselves come from the job list the page already loads, except when the job list is on
+page 2 or later, which costs one small extra `builds?order=-number&limit=5` request.
+Build-only bots (`Build` tag) and EWS builders make no extra requests.
 
 ---
 
@@ -95,7 +108,7 @@ size from the decompressed body.)
 | `workers` | build | 8,035 B | 187,249 B |
 | `builders/{id}/builds?order=-number&limit=2` (probe) | build | **257 B / builder** | 806 B |
 | `builders/{id}/builds?order=-number&limit=7` (cache miss) | build | **365 B / builder** | 2,691 B |
-| `builds/{buildid}/steps` (red builds only) | build | **749 B / build** | 3,938 B |
+| `builds/{buildid}/steps?field=…` (incl. timings) | build | **854 B / build** (38 steps) | 7,503 B |
 | `builders/{id}/builds?limit=100&...&property=identifier` | build | 2,656 B | 46,454 B |
 | `builders/{id}` (single) | build | 160 B | 160 B |
 | `builders?field=...` | ews | 1,915 B | 23,054 B |
@@ -118,7 +131,7 @@ Active). Real traffic sits between, close to Warm.
 | `gardening.html` | build + ews | 14 + 6 EWS | 28 → 42 | ~14.3 KB → ~19.4 KB |
 | `queue.html` | build | — | 3 | ~16.5 KB |
 | `ews-queue.html` | ews | — | 3 | ~14.3 KB |
-| `builder.html` (detail) | build *or* ews | — | ~4 | ~14 KB |
+| `builder.html` (detail) | build *or* ews | — | ~4 (+1 per running build on test bots) | ~14 KB (+~0.85 KB) |
 | `worker.html` (detail) | build *or* ews | — | ~3 | ~2 KB |
 
 Worked example — `gardening.html`, warm:
@@ -171,6 +184,8 @@ At 12 refreshes/hour, and **only while the tab is visible**:
   `results-stats.html` (0 direct requests to `*.webkit.org` — it uses a local file and a
   separate proxy in front of `results.webkit.org`), `pass-ratio.html` and
   `daily-trend.html` (same-origin static `./digest/**` JSON only), and `legacy/*`.
+- **Step overview, first visit.** `builder.html` on a test or perf bot costs 5 extra
+  steps requests (~4 KB) the first time a browser opens it; see "Step overview" above.
 - **`bot-watcher.html` is a redirect** to `index.html`, which now serves the Bot Watcher
   dashboard; the former "tiered view" has been removed. Redirect cost is negligible.
 - **Server-side digest cron excluded** — currently disabled; to be measured separately.
