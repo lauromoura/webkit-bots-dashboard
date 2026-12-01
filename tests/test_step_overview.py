@@ -119,12 +119,17 @@ def test_columns_labels_and_cells(scenario):
     newest = table["rows"][0]
     assert newest[3]["text"] == "ok(w)" and "r-warnings" in newest[3]["cls"]
     assert newest[4]["text"] == "3 failures" and "r-failure" in newest[4]["cls"]
-    assert newest[4]["title"] == "layout-test: 1 new passes 6 flakes 3 failures"
+    layout = newest[4]["title"].split("\n")
+    assert layout[0] == "layout-test: 1 new passes 6 flakes 3 failures"
+    assert re.fullmatch(r"Started \d\d:\d\d \(50m ago\), took 1m", layout[1]), layout
+    assert layout[2] == "Median of last 4 finished: 1m (+0s)"
     assert newest[5]["text"] == "4 failed"
     compile_failed = table["rows"][1]
     assert compile_failed[3]["text"] == "failed" and "r-failure" in compile_failed[3]["cls"]
     assert [c["text"] for c in compile_failed[4:]] == ["—", "—"]
     assert all("r-notrun" in c["cls"] for c in compile_failed[4:])
+    assert compile_failed[4]["title"] == ("layout-test: didn't run\n"
+                                          "The build stopped at compile-webkit (failed)")
     assert table["rows"][3][4]["text"] == "skipped" and "r-skipped" in table["rows"][3][4]["cls"]
     assert sc.rec.problems() == []
 
@@ -170,9 +175,14 @@ def test_running_builds_pending_and_long_running_steps(scenario):
     assert "building" in long_run[0]["cls"] and long_run[2]["text"] == "running"
     assert "r-running" in long_run[3]["cls"] and "r-long" in long_run[3]["cls"]
     assert long_run[3]["text"] == "● 3h 53m"
-    assert long_run[3]["title"] == "benchmark-test: running for 3h 53m, usually about 2h 26m"
+    lines = long_run[3]["title"].split("\n")
+    assert lines[0] == "benchmark-test: running for 3h 53m"
+    assert re.fullmatch(r"Started (\w+ \d+, )?\d\d:\d\d", lines[1]), lines
+    assert lines[2:] == ["Median of last 3 finished: 2h 26m", "1h 27m over the median"]
     assert "r-running" in normal[3]["cls"] and "r-long" not in normal[3]["cls"]
     assert normal[3]["text"] == "● 53m"
+    assert normal[3]["title"].split("\n")[2:] == ["Median of last 3 finished: 2h 26m",
+                                                  "Expected to finish in about 1h 33m"]
     assert table["rows"][2][3]["text"] == "ok"
 
 
@@ -187,6 +197,8 @@ def test_pending_steps_of_a_running_build(scenario):
     running = sc.load()["rows"][0]
     assert [c["text"] for c in running[3:]] == ["ok(w)", "● 10m", "pending"]
     assert "r-pending" in running[5]["cls"]
+    assert running[5]["title"] == ("run-api-tests: not reached yet\n"
+                                   "Usually starts about 13m into the build")
 
 
 def test_latest_builds_regardless_of_the_job_list_page(scenario):

@@ -13,7 +13,10 @@
 import { el } from "./_dom.js";
 import { buildbotBuildURL } from "../lib/urls.js";
 import { RESULT_CODES } from "../lib/results.js";
-import { overviewColumns, stepLabel, summarizeStep, runningStepStatus } from "../lib/steps.js";
+import {
+    overviewColumns, stepLabel, summarizeStep, runningStepStatus, stepDurationStats, stepStartOffset,
+    isOkResult,
+} from "../lib/steps.js";
 
 /** How many of the latest builds the overview shows. */
 export const OVERVIEW_BUILDS = 5;
@@ -36,6 +39,72 @@ export function shortDuration(seconds) {
     return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, "0")}m`;
 }
 
+/** Wall-clock time in the viewer's time zone; with the date when not today. */
+function clockTime(epoch, now) {
+    const when = new Date(epoch * 1000);
+    const sameDay = when.toDateString() === new Date(now * 1000).toDateString();
+    return sameDay
+        ? when.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+        : when.toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit",
+                                     hourCycle: "h23" });
+}
+
+/** "+6m", "-12m", relative to a reference duration. */
+function signedDuration(seconds) {
+    return `${seconds < 0 ? "-" : "+"}${shortDuration(Math.abs(seconds))}`;
+}
+
+function medianLine(stats) {
+    return `Median of last ${stats.count} finished: ${shortDuration(stats.median)}`;
+}
+
+/**
+ * Hover text for a step cell: Buildbot's status text, when the step started
+ * and how long it took, against the step's median over the finished runs
+ * shown; for running steps how far from that median they are, for pending
+ * ones when they usually start, and for steps that didn't run where the
+ * build stopped.
+ */
+export function stepTooltip(name, step, build, steps, builds, stepLists, now) {
+    if (!step) {
+        if (build.complete) {
+            const stopped = steps.find(s => s.results !== null && s.results !== undefined
+                && !isOkResult(s.results));
+            return `${name}: didn't run`
+                + (stopped ? `\nThe build stopped at ${stopped.name} (${summarizeStep(stopped)})` : "");
+        }
+        const offset = stepStartOffset(name, builds, stepLists);
+        return `${name}: not reached yet`
+            + (offset !== null ? `\nUsually starts about ${shortDuration(offset)} into the build` : "");
+    }
+
+    const stats = stepDurationStats(name, stepLists);
+    if (step.results === null || step.results === undefined) {
+        const { elapsed } = runningStepStatus(step, stepLists, now);
+        const lines = [`${name}: running for ${shortDuration(elapsed)}`];
+        if (step.started_at != null)
+            lines.push(`Started ${clockTime(step.started_at, now)}`);
+        if (stats.median !== null) {
+            lines.push(medianLine(stats));
+            lines.push(elapsed > stats.median
+                ? `${shortDuration(elapsed - stats.median)} over the median`
+                : `Expected to finish in about ${shortDuration(stats.median - elapsed)}`);
+        }
+        return lines.join("\n");
+    }
+
+    const lines = [`${name}: ${step.state_string || summarizeStep(step)}`];
+    if (step.started_at != null && step.complete_at != null) {
+        const took = step.complete_at - step.started_at;
+        lines.push(`Started ${clockTime(step.started_at, now)} (${shortDuration(now - step.started_at)} ago),`
+            + ` took ${shortDuration(took)}`);
+        // Only meaningful with other runs to compare against.
+        if (stats.count >= 2)
+            lines.push(`${medianLine(stats)} (${signedDuration(took - stats.median)})`);
+    }
+    return lines.join("\n");
+}
+
 const STEP_CLASS = {
     [RESULT_CODES.SUCCESS]: "r-success",
     [RESULT_CODES.WARNINGS]: "r-warnings",
@@ -53,33 +122,29 @@ function buildClass(build) {
         ? "success" : "failure";
 }
 
-function stepCell(builderId, build, steps, stepLists, name, now) {
+function stepCell(builderId, build, steps, builds, stepLists, name, now) {
     const href = buildbotBuildURL(builderId, build.number);
     const step = steps.find(s => s.name === name);
-    let className, title, children;
+    const title = stepTooltip(name, step, build, steps, builds, stepLists, now);
+    let className, children;
 
     if (!step) {
         // Not in the build's steps: a running build hasn't got there yet; a
         // finished one stopped before it.
         if (build.complete) {
             className = "r-notrun";
-            title = `${name}: didn't run`;
             children = ["—"];
         } else {
             className = "r-pending";
-            title = `${name}: not reached yet`;
             children = ["pending"];
         }
     } else if (step.results === null || step.results === undefined) {
-        const { long, usual, elapsed } = runningStepStatus(step, stepLists, now);
+        const { long, elapsed } = runningStepStatus(step, stepLists, now);
         className = long ? "r-running r-long" : "r-running";
-        title = `${name}: running for ${shortDuration(elapsed)}`
-            + (usual !== null ? `, usually about ${shortDuration(usual)}` : "");
         children = [el("span", { className: "step-dot", "aria-hidden": "true" }, ["● "]),
             shortDuration(elapsed)];
     } else {
         className = STEP_CLASS[step.results] || "r-failure";
-        title = `${name}: ${step.state_string || summarizeStep(step)}`;
         children = [summarizeStep(step)];
         if (step.results === RESULT_CODES.WARNINGS)
             children.push(el("small", null, ["(w)"]));
@@ -116,7 +181,7 @@ export function renderStepOverview(builderId, builds, stepLists, now = Math.floo
         const duration = build.complete && build.complete_at
             ? shortDuration(build.complete_at - build.started_at) : "running";
         const cells = steps
-            ? columns.map(name => stepCell(builderId, build, steps, stepLists, name, now))
+            ? columns.map(name => stepCell(builderId, build, steps, builds, stepLists, name, now))
             : [el("td", { className: "step-overview-error", colSpan: columns.length },
                 ["Failed to load this build's steps"])];
         return el("tr", null, [
