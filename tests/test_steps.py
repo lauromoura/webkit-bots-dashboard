@@ -27,3 +27,29 @@ def test_step_cache_keeps_the_newest_entries(open_page):
     }""", STEP_CACHE_MAX)
     assert kept == {"count": STEP_CACHE_MAX, "oldestGone": True, "newestOldKept": True, "fetchedKept": True}
     assert rec.problems() == []
+
+
+STEP_KIND_JS = """async (names) => {
+    const { stepKind, classifyBuildHealth } = await import('./lib/steps.js');
+    return Object.fromEntries(names.map(name => [name, {
+        kind: stepKind(name),
+        // A red build whose only failure is this step, after a good compile.
+        buildOk: classifyBuildHealth([
+            { name: 'compile-webkit', results: 1 },
+            { name, results: 2 },
+        ]).buildOk,
+    }]));
+}"""
+
+
+def test_test_steps_failing_are_not_a_broken_build(open_page):
+    """Failures in test steps (including MVT, benchmark and perf runs) mean
+    test failures, not a broken build; a compile failure is a broken build."""
+    rec = open_page()
+    rec.goto("pass-ratio.html")
+    names = ["layout-test", "run-api-tests", "webdriver-test", "MVT-tests", "benchmark-test",
+             "perf-test", "layout-test_1"]
+    result = rec.page.evaluate(STEP_KIND_JS, names + ["compile-webkit"])
+    for name in names:
+        assert result[name] == {"kind": "test", "buildOk": True}, name
+    assert result["compile-webkit"] == {"kind": "build", "buildOk": False}
