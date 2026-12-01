@@ -188,12 +188,14 @@ details > summary {
     width: 50px;
 }
 
+/* Identifier fits stable-branch identifiers ("317695.831@webkitglib/2.54");
+   Started only needs room for "04h 42m 51s ago" / "17 days ago". */
 .build-history thead th:nth-child(2) {
-    width: 100px;
+    width: 170px;
 }
 
 .build-history thead th:nth-child(3) {
-    width: 200px;
+    width: 130px;
 }
 
 .build-history thead th:nth-child(4) {
